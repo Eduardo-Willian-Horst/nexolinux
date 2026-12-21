@@ -30,15 +30,36 @@ def read_pages(settings):
     return pages
 
 
-def capacity(pages):
-    """Estimativa de ícones por página: a página mais cheia hoje. Pasta conta como 1 ícone."""
-    return max((len(p) for p in pages), default=1) or 1
+def valid_ids():
+    """Ids que existem de fato no menu: apps visíveis + pastas. O layout guarda também
+    apps removidos/ocultos, que ocupam lugar na conta mas não aparecem na tela."""
+    ids = {i.get_id() for i in Gio.AppInfo.get_all() if i.should_show()}
+    try:
+        ids |= set(Gio.Settings.new("org.gnome.desktop.app-folders").get_strv("folder-children"))
+    except GLib.Error:
+        pass
+    return ids
 
 
-def pack(pages, per_page):
-    """Junta tudo mantendo a ordem atual e refaz as páginas sem buracos."""
-    flat = [i for p in pages for i in p]
-    return [flat[n:n + per_page] for n in range(0, len(flat), per_page)]
+def clean(pages):
+    ok = valid_ids()
+    return [[i for i in p if i in ok] for p in pages]
+
+
+def has_gaps(pages):
+    """Há lacuna se sobrou entrada fantasma ou se alguma página (exceto a última) está
+    menos cheia que a mais cheia."""
+    shown = clean(pages)
+    if sum(map(len, shown)) != sum(map(len, pages)):
+        return True
+    sizes = [len(p) for p in shown if p]
+    return any(n < max(sizes) for n in sizes[:-1])
+
+
+def pack(pages):
+    """Tudo em sequência, na mesma ordem; o GNOME divide em páginas conforme a tela."""
+    flat = [i for p in clean(pages) for i in p]
+    return [flat]
 
 
 def to_variant(pages):
@@ -49,7 +70,12 @@ def to_variant(pages):
 
 
 def _describe(pages):
-    return f"{len(pages)} páginas ({' + '.join(str(len(p)) for p in pages)} ícones)"
+    shown = clean(pages)
+    txt = f"{sum(map(len, shown))} itens em {len([p for p in shown if p])} páginas ({' + '.join(str(len(p)) for p in shown if p)})"
+    stale = sum(map(len, pages)) - sum(map(len, shown))
+    if stale:
+        txt += f" · {stale} entradas de apps removidos/ocultos ocupando lugar"
+    return txt
 
 
 class AjustesPage(Adw.PreferencesPage):
@@ -95,20 +121,16 @@ class AjustesPage(Adw.PreferencesPage):
         self.btn_restore.set_sensitive(os.path.exists(BACKUP))
         self._refresh_preview()
 
-    def _new_layout(self, pages):
-        return pack(pages, capacity(pages))
-
     def _refresh_preview(self):
         pages = read_pages(self.settings)
-        new = self._new_layout(pages)
-        same = [len(p) for p in new] == [len(p) for p in pages]
-        self.btn_apply.set_sensitive(not same)
+        self.btn_apply.set_sensitive(has_gaps(pages))
 
     def _ask(self):
         pages = read_pages(self.settings)
-        new = self._new_layout(pages)
+        new = pack(pages)
         confirm(self, "Organizar o menu de aplicativos?",
-                [f"Hoje:   {_describe(pages)}", f"Depois: {_describe(new)}", "",
+                [f"Hoje: {_describe(pages)}",
+                 f"Depois: {len(new[0])} itens em sequência, sem lacunas (o GNOME divide em páginas).", "",
                  "A ordem dos ícones e as pastas não mudam.",
                  "Uma cópia do layout atual é guardada e você pode usar “Desfazer”."],
                 "Organizar", self._apply)
@@ -119,7 +141,7 @@ class AjustesPage(Adw.PreferencesPage):
             if not os.path.exists(BACKUP):  # guarda sempre o layout original
                 with open(BACKUP, "w") as f:
                     f.write(self.settings.get_value(KEY).print_(True))
-            new = self._new_layout(read_pages(self.settings))
+            new = pack(read_pages(self.settings))
             self.settings.set_value(KEY, to_variant(new))
             Gio.Settings.sync()
         except (OSError, GLib.Error) as e:
