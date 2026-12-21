@@ -34,7 +34,7 @@ def run_cmd(cmd, timeout=None):
     return p.returncode == 0, out
 
 
-def confirm(widget, heading, body, action_label, on_yes, on_no=None, max_lines=20):
+def confirm(widget, heading, body, action_label, on_yes, on_no=None, max_lines=26, destructive=True):
     """Diálogo de confirmação destrutiva. `body` pode ser str ou lista de linhas."""
     if isinstance(body, (list, tuple)):
         lines = list(body)
@@ -45,7 +45,8 @@ def confirm(widget, heading, body, action_label, on_yes, on_no=None, max_lines=2
     dlg = Adw.AlertDialog(heading=heading, body=body)
     dlg.add_response("cancel", "Cancelar")
     dlg.add_response("ok", action_label)
-    dlg.set_response_appearance("ok", Adw.ResponseAppearance.DESTRUCTIVE)
+    dlg.set_response_appearance(
+        "ok", Adw.ResponseAppearance.DESTRUCTIVE if destructive else Adw.ResponseAppearance.SUGGESTED)
     dlg.set_default_response("cancel")
     dlg.set_close_response("cancel")
     dlg.connect("response", lambda d, r: on_yes() if r == "ok" else (on_no() if on_no else None))
@@ -143,3 +144,54 @@ def text_dialog(widget, heading, text):
     dlg.set_extra_child(sw)
     dlg.add_response("ok", "Fechar")
     dlg.present(widget.get_root())
+
+
+# --- Avisos de segurança --------------------------------------------------------
+import glob  # noqa: E402
+
+
+def low_battery(threshold=30):
+    """Percentual da bateria se estiver descarregando abaixo de `threshold`, senão None."""
+    for bat in glob.glob("/sys/class/power_supply/BAT*"):
+        try:
+            with open(bat + "/status") as f:
+                status = f.read().strip()
+            with open(bat + "/capacity") as f:
+                cap = int(f.read().strip())
+        except (OSError, ValueError):
+            continue
+        if status == "Discharging" and cap < threshold:
+            return cap
+    return None
+
+
+def reboot_pending():
+    return os.path.exists("/var/run/reboot-required")
+
+
+def secure_boot():
+    """True/False se o Secure Boot estiver ligado/desligado; None se não der para saber."""
+    if not shutil.which("mokutil"):
+        return None
+    _ok, out = run_cmd(["mokutil", "--sb-state"])
+    low = out.lower()
+    if "enabled" in low:
+        return True
+    if "disabled" in low:
+        return False
+    return None
+
+
+def free_space(path="/"):
+    return shutil.disk_usage(path).free
+
+
+def safety_lines(heavy=True):
+    """Linhas de aviso comuns a ações pesadas: bateria fraca e dica de ponto de restauração."""
+    lines = []
+    pct = low_battery()
+    if pct is not None:
+        lines.append(f"⚠ Bateria em {pct}%: conecte o carregador antes de continuar.")
+    if heavy and shutil.which("timeshift"):
+        lines.append("Dica: crie um ponto de restauração na aba Backup antes, para poder voltar atrás.")
+    return lines

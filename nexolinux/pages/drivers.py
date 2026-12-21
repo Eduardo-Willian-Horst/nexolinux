@@ -7,7 +7,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk  # noqa: E402
 
-from ..util import confirm, run_async, run_cmd, toast  # noqa: E402
+from ..util import confirm, run_async, run_cmd, safety_lines, secure_boot, toast  # noqa: E402
 
 PKG_OK = re.compile(r"^[a-z0-9][a-z0-9+.\-]*$")
 
@@ -105,13 +105,28 @@ class DriversPage(Adw.PreferencesPage):
             if err:
                 lines.append(f"Não consegui simular a instalação ({err}).")
             else:
-                lines += [f"{len(res)} pacotes serão instalados:"] + [f"  • {p}" for p in res[:12]]
-                if len(res) > 12:
-                    lines.append(f"  … e mais {len(res) - 12}")
-            lines += ["", "Com Secure Boot ligado, o sistema pede para cadastrar uma chave (MOK) "
-                          "na próxima inicialização.", "Reinicie o computador ao terminar."]
+                lines += [f"{len(res)} pacotes serão instalados:"] + [f"  • {p}" for p in res[:5]]
+                if len(res) > 5:
+                    lines.append(f"  … e mais {len(res) - 5}")
+            warn = []
+            if not d["recommended"]:
+                warn.append("⚠ Este não é o driver recomendado para o seu hardware.")
+            if "-server" in d["pkg"]:
+                warn.append("⚠ Versão “server”: feita para servidores, não para uso em PC.")
+            sb = secure_boot()
+            if sb:
+                warn.append("⚠ Secure Boot está ligado: no próximo boot o sistema pede para cadastrar uma "
+                            "chave (MOK). Defina uma senha simples e confirme na tela azul, senão o driver não carrega.")
+            elif sb is None:
+                warn.append("Se o Secure Boot estiver ligado, o sistema vai pedir para cadastrar uma chave (MOK).")
+            lines = warn + ([""] if warn else []) + lines
+            lines += ["", "Reinicie o computador ao terminar. Um driver de vídeo com problema pode "
+                          "deixar a tela sem imagem; nesse caso escolha o kernel/driver anterior no boot."]
+            extra = safety_lines()
+            if extra:
+                lines += [""] + extra
             confirm(self, f"Instalar {d['pkg']}?", lines, "Instalar",
-                    lambda: self._install(d, btn), on_no=lambda: btn.set_sensitive(True))
+                    lambda: self._install(d, btn), on_no=lambda: btn.set_sensitive(True), destructive=False)
 
         run_async(sim, got)
 

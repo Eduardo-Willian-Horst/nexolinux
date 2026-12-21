@@ -10,6 +10,11 @@ from gi.repository import Adw, Gtk  # noqa: E402
 
 from ..util import gs, gs_combo, gs_switch, run_async, run_cmd, toast  # noqa: E402
 
+PROFILE_NOTE = {
+    "performance": "Mais rápido, mas gasta mais bateria e esquenta mais. Use na tomada.",
+    "power-saver": "Dura mais na bateria, mas o computador fica mais lento.",
+    "balanced": "Recomendado para o dia a dia.",
+}
 PROFILE_LABEL = {"power-saver": "Economia de energia", "balanced": "Equilibrado",
                  "performance": "Desempenho"}
 STATUS_LABEL = {"Charging": "Carregando", "Discharging": "Descarregando", "Full": "Cheia",
@@ -89,9 +94,11 @@ class EnergiaPage(Adw.PreferencesPage):
                            model=Gtk.StringList.new([PROFILE_LABEL.get(n, n) for n in names]))
         if active in names:
             row.set_selected(names.index(active))
+            row.set_subtitle(PROFILE_NOTE.get(active, ""))
 
         def changed(r, _p):
             name = names[r.get_selected()]
+            r.set_subtitle(PROFILE_NOTE.get(name, ""))
             run_async(lambda: run_cmd(["powerprofilesctl", "set", name]),
                       lambda res, err: toast(self, f"Perfil: {PROFILE_LABEL.get(name, name)}")
                       if res and res[0] else toast(self, "Não foi possível trocar o perfil."))
@@ -111,7 +118,8 @@ class EnergiaPage(Adw.PreferencesPage):
         if info["health"] is not None:
             h = info["health"]
             note = "ótima" if h >= 85 else "boa" if h >= 70 else "desgastada"
-            group.add(self._prop("Saúde", f"{h:.0f}% da capacidade original ({note})"))
+            tip = " Se a autonomia está curta, considere trocar a bateria." if h < 70 else ""
+            group.add(self._prop("Saúde", f"{h:.0f}% da capacidade original ({note}).{tip}"))
         if info["cycles"] and info["cycles"] != "0":
             group.add(self._prop("Ciclos de carga", info["cycles"]))
         if info["tech"]:
@@ -129,12 +137,13 @@ class EnergiaPage(Adw.PreferencesPage):
         self.add(group)
         if session:
             group.add(gs_combo(session, "idle-delay", MINUTES, "Apagar a tela após inatividade",
-                               kind="u"))
+                               "“Nunca” deixa a tela ligada: gasta bateria e pode marcar o painel.", kind="u"))
         if power:
             group.add(gs_combo(power, "sleep-inactive-ac-timeout", SLEEP,
                                "Suspender na tomada após", kind="i"))
             group.add(gs_combo(power, "sleep-inactive-battery-timeout", SLEEP,
-                               "Suspender na bateria após", kind="i"))
+                               "Suspender na bateria após",
+                               "“Nunca” na bateria pode descarregá-la por completo sem aviso.", kind="i"))
 
     @staticmethod
     def _prop(title, value):

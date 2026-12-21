@@ -9,7 +9,8 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk  # noqa: E402
 
-from ..util import confirm, dir_size, empty_dir, human_size, run_async, run_cmd, toast  # noqa: E402
+from ..util import (confirm, dir_size, empty_dir, human_size, reboot_pending, run_async,  # noqa: E402
+                    run_cmd, safety_lines, toast)
 
 HOME = os.path.expanduser("~")
 
@@ -18,10 +19,11 @@ class Item:
     """title/subtitle: texto da linha. paths: pastas esvaziadas (sem root)."""
 
     def __init__(self, title, subtitle, paths=(), size_fn=None, run_fn=None, affected=None,
-                 skip_if_empty=False):
+                 skip_if_empty=False, warning=None, heavy=False):
         self.title, self.subtitle, self.paths = title, subtitle, list(paths)
         self._size_fn, self._run_fn, self._affected = size_fn, run_fn, affected
         self.skip_if_empty = skip_if_empty  # lista vazia = nada a fazer (sem confirmação)
+        self.warning, self.heavy = warning, heavy
 
     def size(self):
         if self._size_fn:
@@ -116,6 +118,15 @@ def _kernels_affected():
             "O kernel em uso e o mais recente são mantidos."]
 
 
+def _kernels_warning():
+    txt = ("Se algo der errado, o GNOME pode não iniciar. O kernel em uso e o mais novo são mantidos; "
+           "reinicie depois.")
+    if reboot_pending():
+        txt = ("Há um reinício pendente: reinicie ANTES de remover, para o kernel em uso ser o mais novo. "
+               + txt)
+    return txt
+
+
 def _kernels_run():
     remove, _size, _old = _old_kernels()
     if not remove:
@@ -175,10 +186,13 @@ def make_items():
              [os.path.join(HOME, ".cache/thumbnails")]),
         Item("Cache do usuário (~/.cache)",
              "Inclui as miniaturas. Feche os apps antes; eles recriam o que precisarem.",
-             [os.path.join(HOME, ".cache")]),
+             [os.path.join(HOME, ".cache")],
+             warning="Apps abertos (navegador, chat, editor) podem pedir login de novo ou perder "
+                     "dados temporários. Feche-os antes."),
         Item("Lixeira", "Arquivos já apagados que ainda ocupam espaço. Não dá para recuperar depois.",
              [os.path.join(HOME, ".local/share/Trash/files"),
-              os.path.join(HOME, ".local/share/Trash/info")]),
+              os.path.join(HOME, ".local/share/Trash/info")],
+             warning="Confira a lixeira antes: o que estiver lá é apagado de vez."),
         Item("Pacotes baixados (apt)", "Arquivos .deb em /var/cache/apt/archives. Pede autorização do sistema.",
              size_fn=_apt_size,
              run_fn=lambda: run_cmd(["pkexec", "apt-get", "clean"]),
@@ -187,16 +201,20 @@ def make_items():
         Item("Logs do sistema (journal)", "Remove logs com mais de 7 dias. Pede autorização do sistema.",
              size_fn=_journal_size,
              run_fn=lambda: run_cmd(["pkexec", "journalctl", "--vacuum-time=7d"]),
-             affected=lambda: ["Entradas do journal mais antigas que 7 dias"]),
+             affected=lambda: ["Entradas do journal mais antigas que 7 dias"],
+             warning="Logs antigos ajudam a diagnosticar travamentos passados; depois disso não voltam."),
         Item("Kernels antigos", "Versões antigas do Linux. Mantém a atual e a mais recente. Pede autorização.",
              size_fn=_kernels_size, run_fn=_kernels_run, affected=_kernels_affected,
-             skip_if_empty=True),
+             skip_if_empty=True, heavy=True, warning=_kernels_warning),
         Item("Versões antigas de snaps", "Revisões desativadas que o snap guarda após atualizar. Pede autorização.",
-             size_fn=_snaps_size, run_fn=_snaps_run, affected=_snaps_affected, skip_if_empty=True),
+             size_fn=_snaps_size, run_fn=_snaps_run, affected=_snaps_affected, skip_if_empty=True,
+             heavy=True, warning="Depois disso o snap não consegue voltar para a versão anterior."),
         Item("Pacotes órfãos (apt)", "Dependências que nenhum app usa mais (apt autoremove). Pede autorização.",
              size_fn=lambda: None,
              run_fn=lambda: run_cmd(["pkexec", "apt-get", "autoremove", "--purge", "-y"]),
-             affected=_orphans_affected, skip_if_empty=True),
+             affected=_orphans_affected, skip_if_empty=True, heavy=True,
+             warning="Confira a lista: o apt às vezes marca como órfão algo que você ainda usa "
+                     "(instalado só como dependência)."),
         Item("Runtimes Flatpak sem uso", "Runtimes que nenhum app instalado usa mais.",
              size_fn=lambda: None, run_fn=_flatpak_run, affected=_flatpak_unused),
     ]
@@ -252,6 +270,12 @@ class CleanupPage(Adw.PreferencesPage):
             size = label.get_label()
             head = [f"Tamanho atual: {size}", "", "Será afetado:"] + [f"  • {l}" for l in lines]
             head += ["", "Esta ação não pode ser desfeita."]
+            warn = it.warning() if callable(it.warning) else it.warning
+            if warn:
+                head += ["", f"⚠ {warn}"]
+            extra = safety_lines(heavy=it.heavy)
+            if extra:
+                head += [""] + extra
             confirm(self, f"Limpar: {it.title}?", head, "Limpar",
                     lambda: self._run(it, btn, label), on_no=lambda: btn.set_sensitive(True))
 

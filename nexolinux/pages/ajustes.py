@@ -142,8 +142,9 @@ class AjustesPage(Adw.PreferencesPage):
         self.add(g)
         g.add(gs_switch(p, "remember-recent-files", "Lembrar arquivos recentes"))
         g.add(gs_switch(p, "remove-old-trash-files", "Esvaziar a lixeira automaticamente",
-                        "Apaga itens com mais de 30 dias."))
-        g.add(gs_switch(p, "remove-old-temp-files", "Apagar arquivos temporários antigos"))
+                        "⚠ Apaga de vez os itens com mais de 30 dias, sem perguntar."))
+        g.add(gs_switch(p, "remove-old-temp-files", "Apagar arquivos temporários antigos",
+                        "Remove temporários com mais de 30 dias. Arquivos que você guardou ali somem."))
         row = Adw.ActionRow(title="Limpar a lista de arquivos recentes",
                             subtitle="Apaga o histórico mostrado nos apps. Os arquivos não são tocados.")
         btn = Gtk.Button(label="Limpar", valign=Gtk.Align.CENTER)
@@ -194,7 +195,7 @@ class AjustesPage(Adw.PreferencesPage):
         b_az = Gtk.Button(label="Ordenar", valign=Gtk.Align.CENTER)
         b_az.connect("clicked", lambda *_: confirm(
             self, "Ordenar o menu de A a Z?",
-            ["A ordem que você montou é descartada e o GNOME ordena por nome.",
+            ["⚠ A ordem que você montou é descartada e o GNOME ordena por nome.",
              "Pastas continuam existindo.", "Uma cópia é guardada e “Desfazer” volta ao layout atual."],
             "Ordenar", self._sort_az))
         az.add_suffix(b_az)
@@ -239,6 +240,7 @@ class AjustesPage(Adw.PreferencesPage):
                 [f"Hoje: {_describe(pages)}",
                  f"Depois: {len(new[0])} itens em sequência, sem lacunas (o GNOME divide em páginas).", "",
                  "A ordem dos ícones e as pastas não mudam.",
+                 "O GNOME pode levar alguns segundos para redesenhar a grade.",
                  "Uma cópia do layout atual é guardada e você pode usar “Desfazer”."],
                 "Organizar", self._apply)
 
@@ -256,7 +258,9 @@ class AjustesPage(Adw.PreferencesPage):
 
     def _restore(self):
         confirm(self, "Voltar ao layout anterior?",
-                "O menu de aplicativos volta exatamente como estava antes da primeira organização.",
+                ["O menu volta ao layout salvo na primeira organização.",
+                 "Se você instalou ou removeu apps depois, eles podem aparecer fora do lugar "
+                 "ou sobrar ícones de apps que já não existem."],
                 "Desfazer", self._do_restore)
 
     def _do_restore(self):

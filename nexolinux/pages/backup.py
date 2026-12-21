@@ -9,7 +9,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk  # noqa: E402
 
-from ..util import confirm, run_async, run_cmd, text_dialog, toast  # noqa: E402
+from ..util import confirm, free_space, human_size, run_async, run_cmd, safety_lines, text_dialog, toast  # noqa: E402
 
 CONFIG = "/etc/timeshift/timeshift.json"
 
@@ -33,7 +33,8 @@ class BackupPage(Adw.PreferencesPage):
         self.group = Adw.PreferencesGroup(
             title="Pontos de restauração (Timeshift)",
             description="Um ponto de restauração guarda o estado do sistema e permite voltar atrás "
-                        "se uma atualização ou remoção der errado. Não substitui backup dos seus arquivos.")
+                        "se uma atualização ou remoção der errado. Por padrão não inclui a sua pasta pessoal: "
+                        "fotos, documentos e projetos precisam de um backup à parte.")
         self.add(self.group)
 
         if not shutil.which("timeshift"):
@@ -42,7 +43,7 @@ class BackupPage(Adw.PreferencesPage):
             btn = Gtk.Button(label="Instalar", valign=Gtk.Align.CENTER, css_classes=["suggested-action"])
             btn.connect("clicked", lambda *_: confirm(
                 self, "Instalar o Timeshift?", ["Será instalado o pacote timeshift (apt).",
-                                                "Pede autorização do sistema."], "Instalar", self._install))
+                                                "Pede autorização do sistema."], "Instalar", self._install, destructive=False))
             row.add_suffix(btn)
             self.group.add(row)
             return
@@ -92,10 +93,16 @@ class BackupPage(Adw.PreferencesPage):
                                    "apt-get", "install", "-y", "timeshift"]), done)
 
     def _ask_create(self):
-        confirm(self, "Criar ponto de restauração?",
-                ["Será criado um ponto com o estado atual do sistema.",
+        lines = ["Será criado um ponto com o estado atual do sistema.",
                  "Pode levar vários minutos e ocupar espaço no disco de backup.",
-                 "Pede autorização do sistema."], "Criar ponto", self._create)
+                 "Pede autorização do sistema."]
+        warn = safety_lines(heavy=False)
+        if free_space("/") < 10 * 2**30:
+            warn.append(f"⚠ Pouco espaço livre no disco ({human_size(free_space('/'))}). "
+                        "O ponto pode falhar ou encher o disco.")
+        if warn:
+            lines = warn + [""] + lines
+        confirm(self, "Criar ponto de restauração?", lines, "Criar ponto", self._create, destructive=False)
 
     def _create(self):
         toast(self, "Criando ponto de restauração… pode demorar.")

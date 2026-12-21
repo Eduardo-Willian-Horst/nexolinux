@@ -16,7 +16,11 @@ try:
 except (ValueError, ImportError):
     DesktopAppInfo = Gio.DesktopAppInfo
 
-from ..util import confirm, run_async, run_cmd, toast  # noqa: E402
+from ..util import confirm, run_async, run_cmd, safety_lines, toast  # noqa: E402
+
+CRITICAL = re.compile(r"^(ubuntu-(desktop|minimal|standard|session)|gnome-shell|gdm3|network-manager|"
+                      r"systemd|xorg|xserver-xorg|grub|shim|linux-image|libc6|apt|dpkg|sudo|policykit|"
+                      r"polkitd|snapd|netplan|pipewire|pulseaudio|mutter|nautilus)")
 
 HOME = os.path.expanduser("~")
 SOURCES = [
@@ -171,8 +175,17 @@ class AppsPage(Gtk.Box):
             self._confirm(app, btn, None, None)
 
     def _confirm(self, app, btn, removed, err):
-        lines = [f"Aplicativo: {app['name']}", f"Origem: {ORIGIN_LABEL[app['origin']]}",
-                 f"Pacote: {app['pkg']}"]
+        lines = []
+        if app["origin"] == "apt" and not err:
+            crit = sorted({p for p in removed if CRITICAL.match(p)})
+            if crit:
+                lines += ["⚠ ATENÇÃO: isto remove peças do sistema "
+                          f"({', '.join(crit[:6])}). Pode deixar o computador sem interface gráfica, "
+                          "sem rede ou sem iniciar. Só continue se tiver certeza.", ""]
+            elif len(removed) > 10:
+                lines += [f"⚠ Muitos pacotes serão removidos ({len(removed)}). Confira a lista abaixo.", ""]
+        lines += [f"Aplicativo: {app['name']}", f"Origem: {ORIGIN_LABEL[app['origin']]}",
+                  f"Pacote: {app['pkg']}"]
         if app["origin"] == "apt":
             if err:
                 lines += ["", f"Não consegui simular a remoção ({err}). Prossiga com cuidado."]
@@ -189,7 +202,9 @@ class AppsPage(Gtk.Box):
             lines += ["", "Os dados do snap podem ser removidos junto."]
         else:
             lines += ["", "Os dados do app em ~/.var/app são mantidos."]
-        lines += ["", "Esta ação pede autorização do sistema (se necessário) e não pode ser desfeita."]
+        lines += ["", "Esta ação pede autorização do sistema (se necessário) e não pode ser desfeita.",
+                  "Se o app estiver aberto, feche-o antes."]
+        lines += [""] + safety_lines() if safety_lines() else []
 
         confirm(self, f"Desinstalar {app['name']}?", lines, "Desinstalar",
                 lambda: self._uninstall(app, btn), on_no=lambda: btn.set_sensitive(True))

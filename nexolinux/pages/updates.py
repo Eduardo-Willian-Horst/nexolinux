@@ -9,7 +9,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk  # noqa: E402
 
-from ..util import confirm, run_async, run_cmd, toast  # noqa: E402
+from ..util import confirm, reboot_pending, run_async, run_cmd, safety_lines, toast  # noqa: E402
 
 
 def check():
@@ -110,13 +110,25 @@ class UpdatesPage(Adw.PreferencesPage):
 
     def _ask_all(self):
         s = self.state
-        lines = [f"apt: {len(s['apt'])} pacotes" + (f" ({s['security']} de segurança)" if s["security"] else ""),
-                 f"snap: {len(s['snap'])}", f"flatpak: {len(s['flatpak'])}", ""]
+        lines = []
+        if s["apt"]:
+            lines.append(f"apt: {len(s['apt'])} pacotes" + (f" ({s['security']} de segurança)" if s["security"] else ""))
+        if s["snap"]:
+            lines.append(f"snap: {len(s['snap'])}")
+        if s["flatpak"]:
+            lines.append(f"flatpak: {len(s['flatpak'])}")
+        lines.append("")
         lines += [f"  • {p}" for p in s["apt"][:12]]
         if len(s["apt"]) > 12:
             lines.append(f"  … e mais {len(s['apt']) - 12}")
-        lines += ["", "Pode levar alguns minutos. Não feche o app durante a atualização."]
-        confirm(self, "Atualizar tudo?", lines, "Atualizar", self._run_all)
+        lines += ["", "Pode levar alguns minutos. Não feche o app nem desligue o computador durante a atualização.",
+                  "Salve seu trabalho: apps atualizados podem fechar ou reiniciar sozinhos."]
+        if s["snap"]:
+            lines.append("Snaps abertos (como o Firefox) são fechados ao atualizar.")
+        extra = safety_lines()
+        if extra:
+            lines += [""] + extra
+        confirm(self, "Atualizar tudo?", lines, "Atualizar", self._run_all, destructive=False)
 
     def _run_all(self):
         self.b_all.set_sensitive(False)
@@ -142,7 +154,10 @@ class UpdatesPage(Adw.PreferencesPage):
             self.b_all.set_label("Atualizar tudo")
             if err:
                 fails = [str(err)]
-            toast(self, "Tudo atualizado." if not fails else "Falhas: " + "; ".join(fails))
+            if fails:
+                toast(self, "Falhas: " + "; ".join(fails))
+            else:
+                toast(self, "Tudo atualizado." + (" Reinicie o computador para concluir." if reboot_pending() else ""))
             self.refresh()
 
         run_async(work, done)

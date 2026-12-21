@@ -12,6 +12,27 @@ from ..util import confirm, toast  # noqa: E402
 USER_DIR = os.path.join(GLib.get_user_config_dir(), "autostart")
 SYSTEM_DIRS = ["/etc/xdg/autostart"]
 GRP = "Desktop Entry"
+# Itens que o desktop espera encontrar; desligá-los costuma quebrar algo.
+ESSENTIAL = {
+    "gnome-keyring": "guarda suas senhas (Wi-Fi, e-mail, navegador); sem ele os apps pedem senha toda hora",
+    "polkit": "mostra as janelas de autorização de senha de administrador",
+    "at-spi-dbus-bus": "acessibilidade e leitor de tela",
+    "im-launch": "método de entrada (acentos e teclados)",
+    "gsettings-data-convert": "converte configurações antigas dos apps",
+    "xdg-user-dirs": "mantém as pastas Documentos, Downloads, etc.",
+    "gnome-shell": "é a própria interface do GNOME",
+    "snap-userd-autostart": "faz os snaps abrirem links e arquivos corretamente",
+    "pulseaudio": "som do sistema",
+    "pipewire": "som do sistema",
+    "nm-applet": "ícone e controle da rede",
+}
+
+
+def _essential_reason(fname):
+    for key, why in ESSENTIAL.items():
+        if key in fname:
+            return why
+    return None
 
 
 def _load(path):
@@ -118,10 +139,30 @@ class AutostartPage(Adw.PreferencesPage):
             rm.connect("clicked", lambda *_: self._remove(e))
             row.add_suffix(rm)
         sw = Gtk.Switch(active=e["enabled"], valign=Gtk.Align.CENTER)
-        sw.connect("state-set", lambda s, state: self._toggle(e, state))
+        sw.connect("state-set", lambda s, state: self._on_switch(e, s, state))
         row.add_suffix(sw)
         row.set_activatable_widget(sw)
         return row
+
+    def _on_switch(self, e, sw, state):
+        if state == e["enabled"]:
+            return False
+        why = _essential_reason(e["file"])
+        if why and not state:
+            def yes():
+                if self._toggle(e, False) is False:  # gravou; só então atualiza o interruptor
+                    sw.set_state(False)
+                else:
+                    sw.set_active(True)
+
+            def no():
+                sw.set_active(True)
+
+            confirm(self, f"Desligar {e['name']}?",
+                    [f"⚠ Este item {why}.", "Desligar pode causar mau funcionamento da sua sessão.",
+                     "Você pode ligar de novo a qualquer momento."], "Desligar", yes, on_no=no)
+            return True  # mantém o estado até a confirmação
+        return self._toggle(e, state)
 
     def _toggle(self, e, state):
         """Grava uma cópia em ~/.config/autostart (o arquivo do sistema não é tocado)."""
