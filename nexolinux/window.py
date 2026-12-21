@@ -5,6 +5,7 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk  # noqa: E402
 
+from .pages.ajustes import AjustesPage  # noqa: E402
 from .pages.apps import AppsPage  # noqa: E402
 from .pages.autostart import AutostartPage  # noqa: E402
 from .pages.cleanup import CleanupPage  # noqa: E402
@@ -15,6 +16,7 @@ SECTIONS = [
     ("apps", "Aplicativos", "view-app-grid-symbolic", AppsPage),
     ("autostart", "Inicialização automática", "system-run-symbolic", AutostartPage),
     ("cleanup", "Limpeza de cache", "user-trash-symbolic", CleanupPage),
+    ("ajustes", "Ajustes", "emblem-system-symbolic", AjustesPage),
 ]
 
 

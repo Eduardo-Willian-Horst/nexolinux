@@ -6,7 +6,8 @@ Painel de configurações para Ubuntu (GTK4 + libadwaita), com visual nativo do 
 - **Aplicativos**: lista apps apt, Snap e Flatpak e desinstala com confirmação (mostra o que sai junto).
 - **Inicialização automática**: liga/desliga apps que abrem no login.
 - **Limpeza de cache**: miniaturas, `~/.cache`, lixeira, pacotes apt, logs e runtimes Flatpak sem uso.
-- **Informações do sistema**: sistema, kernel, CPU, memória e disco.
+- **Informações do sistema**: monitor ao vivo (CPU, memória, rede, disco, processos) e dados do sistema.
+- **Ajustes**: remove os espaços em branco do menu de aplicativos do GNOME (com opção de desfazer).
 
 Ações que exigem root usam `pkexec`; o app nunca pede sua senha. Toda ação destrutiva pede confirmação.
 
