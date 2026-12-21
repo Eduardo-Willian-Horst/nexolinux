@@ -45,6 +45,7 @@ cp -r "$SRC/nexolinux" "$SRC/iniciar.py" "$DEST/"
 find "$DEST" -name __pycache__ -prune -exec rm -rf {} +
 rm -f "$OLD_ICON"
 cp "$SRC/data/nexolinux.png" "$ICON_DIR/$APP.png"
+cp "$SRC/data/nexolinux.png" "$DEST/$APP.png"
 
 cat > "$BIN" <<LAUNCH
 #!/usr/bin/env bash
@@ -58,7 +59,7 @@ Type=Application
 Name=NexoLinux
 Comment=Configurações gerais, desinstalador de apps e limpeza
 Exec=$BIN
-Icon=$APP
+Icon=$DEST/$APP.png
 Terminal=false
 Categories=Settings;System;GTK;
 Keywords=desinstalar;apps;cache;sistema;inicialização;
@@ -66,7 +67,7 @@ StartupNotify=true
 ENTRY
 
 update-desktop-database "$(dirname "$DESKTOP")" 2>/dev/null || true
-gtk-update-icon-cache -q "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor" 2>/dev/null || true
+touch "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor" 2>/dev/null || true
 
 echo "NexoLinux instalado. Abra pelo menu de aplicativos ou rode: $APP"
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "Obs.: adicione ~/.local/bin ao PATH para usar o comando '$APP' no terminal." ;; esac
