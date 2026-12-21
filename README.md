@@ -27,3 +27,6 @@ sudo apt install python3-gi gir1.2-gtk-4.0 gir1.2-adw-1
 ```bash
 ./install.sh --remover
 ```
+
+## Licença
+MIT. Veja o arquivo [LICENSE](LICENSE).

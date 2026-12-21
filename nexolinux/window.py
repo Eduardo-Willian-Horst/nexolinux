@@ -11,10 +11,10 @@ from .pages.cleanup import CleanupPage  # noqa: E402
 from .pages.sysinfo import SysInfoPage  # noqa: E402
 
 SECTIONS = [
+    ("sysinfo", "Informações do sistema", "computer-symbolic", SysInfoPage),
     ("apps", "Aplicativos", "view-app-grid-symbolic", AppsPage),
     ("autostart", "Inicialização automática", "system-run-symbolic", AutostartPage),
     ("cleanup", "Limpeza de cache", "user-trash-symbolic", CleanupPage),
-    ("sysinfo", "Informações do sistema", "computer-symbolic", SysInfoPage),
 ]
 
 
