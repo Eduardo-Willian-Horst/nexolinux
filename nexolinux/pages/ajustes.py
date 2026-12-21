@@ -30,6 +30,11 @@ def read_pages(settings):
     return pages
 
 
+def capacity(pages):
+    """Estimativa de ícones por página: a página mais cheia hoje. Pasta conta como 1 ícone."""
+    return max((len(p) for p in pages), default=1) or 1
+
+
 def pack(pages, per_page):
     """Junta tudo mantendo a ordem atual e refaz as páginas sem buracos."""
     flat = [i for p in pages for i in p]
@@ -67,13 +72,6 @@ class AjustesPage(Adw.PreferencesPage):
         self.status = Adw.ActionRow(title="Layout atual")
         group.add(self.status)
 
-        self.spin = Adw.SpinRow.new_with_range(8, 80, 1)
-        self.spin.set_title("Ícones por página")
-        self.spin.set_subtitle("Quantos ícones cabem em uma página da sua tela. "
-                               "Se sobrar um espaço no fim de cada página, aumente em 1.")
-        self.spin.connect("notify::value", lambda *_: self._refresh_preview())
-        group.add(self.spin)
-
         row = Adw.ActionRow(title="Remover espaços em branco",
                             subtitle="Mantém a ordem e as pastas; só empurra os ícones para preencher as lacunas.")
         self.btn_restore = Gtk.Button(label="Desfazer", valign=Gtk.Align.CENTER)
@@ -85,8 +83,6 @@ class AjustesPage(Adw.PreferencesPage):
         row.add_suffix(self.btn_apply)
         group.add(row)
 
-        pages = read_pages(self.settings)
-        self.spin.set_value(max((len(p) for p in pages), default=24))
         self._refresh()
 
     def ensure_loaded(self):
@@ -99,15 +95,18 @@ class AjustesPage(Adw.PreferencesPage):
         self.btn_restore.set_sensitive(os.path.exists(BACKUP))
         self._refresh_preview()
 
+    def _new_layout(self, pages):
+        return pack(pages, capacity(pages))
+
     def _refresh_preview(self):
         pages = read_pages(self.settings)
-        new = pack(pages, int(self.spin.get_value()))
+        new = self._new_layout(pages)
         same = [len(p) for p in new] == [len(p) for p in pages]
         self.btn_apply.set_sensitive(not same)
 
     def _ask(self):
         pages = read_pages(self.settings)
-        new = pack(pages, int(self.spin.get_value()))
+        new = self._new_layout(pages)
         confirm(self, "Organizar o menu de aplicativos?",
                 [f"Hoje:   {_describe(pages)}", f"Depois: {_describe(new)}", "",
                  "A ordem dos ícones e as pastas não mudam.",
@@ -120,7 +119,7 @@ class AjustesPage(Adw.PreferencesPage):
             if not os.path.exists(BACKUP):  # guarda sempre o layout original
                 with open(BACKUP, "w") as f:
                     f.write(self.settings.get_value(KEY).print_(True))
-            new = pack(read_pages(self.settings), int(self.spin.get_value()))
+            new = self._new_layout(read_pages(self.settings))
             self.settings.set_value(KEY, to_variant(new))
             Gio.Settings.sync()
         except (OSError, GLib.Error) as e:
