@@ -10,6 +10,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib  # noqa: E402
 
 from ..util import human_size  # noqa: E402
+from .monitor import MonitorGroup  # noqa: E402
 
 
 def _os_release():
@@ -66,6 +67,7 @@ class SysInfoPage(Adw.PreferencesPage):
     def __init__(self):
         super().__init__()
         self._loaded = False
+        self.add(MonitorGroup())
 
     def ensure_loaded(self):
         if self._loaded:
@@ -96,8 +98,7 @@ class SysInfoPage(Adw.PreferencesPage):
     def _group(self, title, rows):
         g = Adw.PreferencesGroup(title=title)
         for name, value in rows:
-            r = Adw.ActionRow(title=name, subtitle=GLib.markup_escape_text(value),
-                              subtitle_selectable=True)
+            r = Adw.ActionRow(title=name, subtitle=GLib.markup_escape_text(value))
             r.add_css_class("property")
             g.add(r)
         self.add(g)

@@ -9,10 +9,11 @@ SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 DEST="${XDG_DATA_HOME:-$HOME/.local/share}/$APP"
 BIN="$HOME/.local/bin/$APP"
 DESKTOP="${XDG_DATA_HOME:-$HOME/.local/share}/applications/br.com.nexolinux.desktop"
-ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps"
+ICON_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/512x512/apps"
+OLD_ICON="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/$APP.svg"
 
 if [[ "${1:-}" == "--remover" ]]; then
-  rm -rf "$DEST" "$BIN" "$DESKTOP" "$ICON_DIR/$APP.svg"
+  rm -rf "$DEST" "$BIN" "$DESKTOP" "$ICON_DIR/$APP.png" "$OLD_ICON"
   update-desktop-database "$(dirname "$DESKTOP")" 2>/dev/null || true
   echo "NexoLinux removido."
   exit 0
@@ -42,7 +43,8 @@ rm -rf "$DEST"
 mkdir -p "$DEST" "$(dirname "$BIN")" "$(dirname "$DESKTOP")" "$ICON_DIR"
 cp -r "$SRC/nexolinux" "$SRC/iniciar.py" "$DEST/"
 find "$DEST" -name __pycache__ -prune -exec rm -rf {} +
-cp "$SRC/data/nexolinux.svg" "$ICON_DIR/$APP.svg"
+rm -f "$OLD_ICON"
+cp "$SRC/data/nexolinux.png" "$ICON_DIR/$APP.png"
 
 cat > "$BIN" <<LAUNCH
 #!/usr/bin/env bash
