@@ -7,9 +7,10 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gio, GLib, Gtk  # noqa: E402
 
-from ..util import confirm, toast  # noqa: E402
+from ..util import confirm, gs, gs_combo, gs_switch, toast  # noqa: E402
 
 SCHEMA, KEY = "org.gnome.shell", "app-picker-layout"
+RECENT = os.path.join(GLib.get_user_data_dir(), "recently-used.xbel")
 BACKUP = os.path.join(GLib.get_user_config_dir(), "nexolinux", "app-picker-layout.backup")
 
 
@@ -84,6 +85,85 @@ class AjustesPage(Adw.PreferencesPage):
     def __init__(self):
         super().__init__()
         self.settings = _settings()
+        self._appearance()
+        self._dock()
+        self._privacy()
+        self._app_menu()
+
+    # --- Aparência -------------------------------------------------------
+    def _appearance(self):
+        iface = gs("org.gnome.desktop.interface", "color-scheme")
+        wm = gs("org.gnome.desktop.wm.preferences", "button-layout")
+        if not (iface or wm):
+            return
+        g = Adw.PreferencesGroup(title="Aparência")
+        self.add(g)
+        if iface:
+            g.add(gs_combo(iface, "color-scheme",
+                           [("default", "Padrão do sistema"), ("prefer-light", "Claro"),
+                            ("prefer-dark", "Escuro")], "Tema"))
+        if wm:
+            g.add(gs_combo(wm, "button-layout",
+                           [("appmenu:minimize,maximize,close", "Minimizar, maximizar e fechar (direita)"),
+                            ("appmenu:close", "Só fechar (direita)"),
+                            ("close,minimize,maximize:appmenu", "Estilo macOS (esquerda)")],
+                           "Botões da janela"))
+        if iface:
+            for key, title in (("clock-show-seconds", "Segundos no relógio"),
+                               ("clock-show-weekday", "Dia da semana no relógio"),
+                               ("clock-show-date", "Data no relógio")):
+                if gs("org.gnome.desktop.interface", key):
+                    g.add(gs_switch(iface, key, title))
+
+    # --- Dock (Ubuntu Dock) ----------------------------------------------
+    def _dock(self):
+        d = gs("org.gnome.shell.extensions.dash-to-dock", "dock-position")
+        if d is None:
+            return
+        g = Adw.PreferencesGroup(title="Dock")
+        self.add(g)
+        g.add(gs_combo(d, "dock-position", [("LEFT", "Esquerda"), ("BOTTOM", "Embaixo"),
+                                            ("RIGHT", "Direita")], "Posição"))
+        g.add(gs_switch(d, "dock-fixed", "Sempre visível",
+                        "Desligado, a dock se esconde e aparece ao encostar na borda."))
+        g.add(gs_switch(d, "extend-height", "Ocupar toda a altura"))
+        row = Adw.SpinRow.new_with_range(16, 64, 2)
+        row.set_title("Tamanho dos ícones")
+        d.bind("dash-max-icon-size", row.get_adjustment(), "value", Gio.SettingsBindFlags.DEFAULT)
+        g.add(row)
+        g.add(gs_switch(d, "show-trash", "Mostrar a lixeira"))
+
+    # --- Privacidade -----------------------------------------------------
+    def _privacy(self):
+        p = gs("org.gnome.desktop.privacy", "remember-recent-files")
+        if p is None:
+            return
+        g = Adw.PreferencesGroup(title="Privacidade")
+        self.add(g)
+        g.add(gs_switch(p, "remember-recent-files", "Lembrar arquivos recentes"))
+        g.add(gs_switch(p, "remove-old-trash-files", "Esvaziar a lixeira automaticamente",
+                        "Apaga itens com mais de 30 dias."))
+        g.add(gs_switch(p, "remove-old-temp-files", "Apagar arquivos temporários antigos"))
+        row = Adw.ActionRow(title="Limpar a lista de arquivos recentes",
+                            subtitle="Apaga o histórico mostrado nos apps. Os arquivos não são tocados.")
+        btn = Gtk.Button(label="Limpar", valign=Gtk.Align.CENTER)
+        btn.connect("clicked", lambda *_: confirm(
+            self, "Limpar arquivos recentes?",
+            [f"Será apagado: {RECENT}", "Os arquivos em si não são removidos."], "Limpar", self._clear_recent))
+        row.add_suffix(btn)
+        g.add(row)
+
+    def _clear_recent(self):
+        try:
+            os.unlink(RECENT)
+            toast(self, "Lista de arquivos recentes limpa.")
+        except FileNotFoundError:
+            toast(self, "A lista já estava vazia.")
+        except OSError as e:
+            toast(self, f"Não foi possível limpar: {e}")
+
+    # --- Menu de aplicativos -----------------------------------------------
+    def _app_menu(self):
         group = Adw.PreferencesGroup(
             title="Menu de aplicativos",
             description="Organiza a grade de aplicativos do GNOME (a tela que abre com o botão de apps).")
@@ -109,10 +189,37 @@ class AjustesPage(Adw.PreferencesPage):
         row.add_suffix(self.btn_apply)
         group.add(row)
 
+        az = Adw.ActionRow(title="Ordenar de A a Z",
+                           subtitle="Descarta a ordem personalizada; o GNOME ordena por nome.")
+        b_az = Gtk.Button(label="Ordenar", valign=Gtk.Align.CENTER)
+        b_az.connect("clicked", lambda *_: confirm(
+            self, "Ordenar o menu de A a Z?",
+            ["A ordem que você montou é descartada e o GNOME ordena por nome.",
+             "Pastas continuam existindo.", "Uma cópia é guardada e “Desfazer” volta ao layout atual."],
+            "Ordenar", self._sort_az))
+        az.add_suffix(b_az)
+        group.add(az)
         self._refresh()
 
     def ensure_loaded(self):
         pass
+
+    def _backup_once(self):
+        os.makedirs(os.path.dirname(BACKUP), exist_ok=True)
+        if not os.path.exists(BACKUP):  # guarda sempre o layout original
+            with open(BACKUP, "w") as f:
+                f.write(self.settings.get_value(KEY).print_(True))
+
+    def _sort_az(self):
+        try:
+            self._backup_once()
+            self.settings.set_value(KEY, to_variant([]))
+            Gio.Settings.sync()
+        except (OSError, GLib.Error) as e:
+            toast(self, f"Não foi possível ordenar: {e}")
+            return
+        toast(self, "Menu ordenado de A a Z.")
+        self._refresh()
 
     # ------------------------------------------------------------------
     def _refresh(self):
@@ -137,10 +244,7 @@ class AjustesPage(Adw.PreferencesPage):
 
     def _apply(self):
         try:
-            os.makedirs(os.path.dirname(BACKUP), exist_ok=True)
-            if not os.path.exists(BACKUP):  # guarda sempre o layout original
-                with open(BACKUP, "w") as f:
-                    f.write(self.settings.get_value(KEY).print_(True))
+            self._backup_once()
             new = pack(read_pages(self.settings))
             self.settings.set_value(KEY, to_variant(new))
             Gio.Settings.sync()

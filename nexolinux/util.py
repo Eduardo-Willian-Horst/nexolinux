@@ -93,3 +93,53 @@ def empty_dir(path):
         except OSError:
             pass
     return freed
+
+
+# --- GSettings ---------------------------------------------------------------
+from gi.repository import Gio, Gtk  # noqa: E402
+
+
+def gs(schema, key=None):
+    """Gio.Settings do schema, ou None se o schema/chave não existir neste sistema."""
+    src = Gio.SettingsSchemaSource.get_default()
+    sc = src.lookup(schema, True) if src else None
+    if sc is None or (key and not sc.has_key(key)):
+        return None
+    return Gio.Settings.new(schema)
+
+
+def gs_switch(settings, key, title, subtitle=""):
+    row = Adw.SwitchRow(title=title, subtitle=subtitle)
+    settings.bind(key, row, "active", Gio.SettingsBindFlags.DEFAULT)
+    return row
+
+
+def gs_combo(settings, key, options, title, subtitle="", kind="s"):
+    """ComboRow ligado a uma chave string (kind 's') ou uint (kind 'u')."""
+    vals = [v for v, _ in options]
+    labels = [l for _, l in options]
+    getter = {"s": settings.get_string, "u": settings.get_uint, "i": settings.get_int}[kind]
+    setter = {"s": settings.set_string, "u": settings.set_uint, "i": settings.set_int}[kind]
+    cur = getter(key)
+    if cur not in vals:
+        vals.append(cur)
+        labels.append(f"Personalizado ({cur})")
+    row = Adw.ComboRow(title=title, subtitle=subtitle, model=Gtk.StringList.new(labels))
+    row.set_selected(vals.index(cur))
+
+    def changed(r, _p):
+        v = vals[r.get_selected()]
+        setter(key, v)
+
+    row.connect("notify::selected", changed)
+    return row
+
+
+def text_dialog(widget, heading, text):
+    dlg = Adw.AlertDialog(heading=heading)
+    label = Gtk.Label(label=text, selectable=True, xalign=0, wrap=False,
+                      css_classes=["monospace"])
+    sw = Gtk.ScrolledWindow(child=label, min_content_height=240, min_content_width=480)
+    dlg.set_extra_child(sw)
+    dlg.add_response("ok", "Fechar")
+    dlg.present(widget.get_root())

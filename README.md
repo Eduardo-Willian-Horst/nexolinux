@@ -3,11 +3,16 @@
 Painel de configurações para Ubuntu (GTK4 + libadwaita), com visual nativo do GNOME.
 
 ## Seções
+- **Atualizações**: apt, snap e flatpak pendentes e botão "Atualizar tudo".
+- **Drivers**: drivers recomendados (ubuntu-drivers) com instalação confirmada.
+- **Energia**: modo de desempenho, saúde da bateria, tempos de tela e suspensão.
+- **Espaço em disco**: o que mais ocupa espaço, pasta por pasta (somente leitura).
+- **Backup**: criar e listar pontos de restauração do Timeshift.
 - **Aplicativos**: lista apps apt, Snap e Flatpak e desinstala com confirmação (mostra o que sai junto).
 - **Inicialização automática**: liga/desliga apps que abrem no login.
-- **Limpeza de cache**: miniaturas, `~/.cache`, lixeira, pacotes apt, logs e runtimes Flatpak sem uso.
+- **Limpeza de cache**: miniaturas, `~/.cache`, lixeira, pacotes apt, logs, kernels antigos, snaps antigos, pacotes órfãos e runtimes Flatpak sem uso.
 - **Informações do sistema**: monitor ao vivo (CPU, memória, rede, disco, processos) e dados do sistema.
-- **Ajustes**: remove os espaços em branco do menu de aplicativos do GNOME (com opção de desfazer).
+- **Ajustes**: tema, botões da janela, relógio, dock, privacidade e organização do menu de aplicativos do GNOME (com desfazer).
 
 Ações que exigem root usam `pkexec`; o app nunca pede sua senha. Toda ação destrutiva pede confirmação.
 

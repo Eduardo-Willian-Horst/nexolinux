@@ -10,12 +10,22 @@ from .pages.apps import AppsPage  # noqa: E402
 from .pages.autostart import AutostartPage  # noqa: E402
 from .pages.cleanup import CleanupPage  # noqa: E402
 from .pages.sysinfo import SysInfoPage  # noqa: E402
+from .pages.backup import BackupPage  # noqa: E402
+from .pages.disco import DiscoPage  # noqa: E402
+from .pages.drivers import DriversPage  # noqa: E402
+from .pages.energia import EnergiaPage  # noqa: E402
+from .pages.updates import UpdatesPage  # noqa: E402
 
 SECTIONS = [
     ("sysinfo", "Informações do sistema", "computer-symbolic", SysInfoPage),
     ("apps", "Aplicativos", "view-app-grid-symbolic", AppsPage),
+    ("updates", "Atualizações", "software-update-available-symbolic", UpdatesPage),
+    ("drivers", "Drivers", "video-display-symbolic", DriversPage),
+    ("energia", "Energia", "system-shutdown-symbolic", EnergiaPage),
     ("autostart", "Inicialização automática", "system-run-symbolic", AutostartPage),
     ("cleanup", "Limpeza de cache", "user-trash-symbolic", CleanupPage),
+    ("disco", "Espaço em disco", "drive-harddisk-symbolic", DiscoPage),
+    ("backup", "Backup", "document-save-symbolic", BackupPage),
     ("ajustes", "Ajustes", "emblem-system-symbolic", AjustesPage),
 ]
 

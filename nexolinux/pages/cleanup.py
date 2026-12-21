@@ -1,5 +1,6 @@
 """Seção Limpeza de cache. Cada item mostra o tamanho e pede confirmação."""
 import os
+import platform
 import re
 
 import gi
@@ -16,9 +17,11 @@ HOME = os.path.expanduser("~")
 class Item:
     """title/subtitle: texto da linha. paths: pastas esvaziadas (sem root)."""
 
-    def __init__(self, title, subtitle, paths=(), size_fn=None, run_fn=None, affected=None):
+    def __init__(self, title, subtitle, paths=(), size_fn=None, run_fn=None, affected=None,
+                 skip_if_empty=False):
         self.title, self.subtitle, self.paths = title, subtitle, list(paths)
         self._size_fn, self._run_fn, self._affected = size_fn, run_fn, affected
+        self.skip_if_empty = skip_if_empty  # lista vazia = nada a fazer (sem confirmação)
 
     def size(self):
         if self._size_fn:
@@ -63,6 +66,109 @@ def _flatpak_run():
     return run_cmd(["flatpak", "uninstall", "--unused", "-y", "--noninteractive"])
 
 
+# --- kernels antigos ----------------------------------------------------------
+_KERNEL_PKG = re.compile(r"^linux-image-(?:unsigned-)?(\d.*)$")
+_KERNEL_RELATED = ("image", "image-unsigned", "modules", "modules-extra", "headers",
+                   "tools", "buildinfo", "cloud-tools")
+
+
+def _ver_key(release):
+    return [int(n) for n in re.findall(r"\d+", release)]
+
+
+def _installed_pkgs():
+    """{pacote: tamanho_em_bytes} dos pacotes instalados."""
+    _ok, out = run_cmd(["dpkg-query", "-W", "-f=${db:Status-Abbrev} ${Package} ${Installed-Size}\n"])
+    pkgs = {}
+    for line in out.splitlines():
+        c = line.split()
+        if len(c) == 3 and c[0] == "ii" and c[2].isdigit():
+            pkgs[c[1]] = int(c[2]) * 1024
+    return pkgs
+
+
+def _old_kernels():
+    """Mantém o kernel em uso e o mais novo; devolve (pacotes a remover, bytes, releases)."""
+    pkgs = _installed_pkgs()
+    releases = {m.group(1) for name in pkgs if (m := _KERNEL_PKG.match(name))}
+    running = platform.release()
+    keep = {running}
+    others = sorted((r for r in releases if r != running), key=_ver_key)
+    if others and _ver_key(others[-1]) > _ver_key(running):
+        keep.add(others[-1])
+    old = sorted(releases - keep, key=_ver_key)
+    remove = []
+    for rel in old:
+        pat = re.compile(r"^linux-(?:%s)-%s$" % ("|".join(_KERNEL_RELATED), re.escape(rel)))
+        remove += [n for n in pkgs if pat.match(n)]
+    return remove, sum(pkgs[n] for n in remove), old
+
+
+def _kernels_size():
+    return _old_kernels()[1]
+
+
+def _kernels_affected():
+    remove, _size, old = _old_kernels()
+    if not remove:
+        return []
+    return [f"Kernels: {', '.join(old)}", f"{len(remove)} pacotes (imagem, módulos, cabeçalhos)",
+            "O kernel em uso e o mais recente são mantidos."]
+
+
+def _kernels_run():
+    remove, _size, _old = _old_kernels()
+    if not remove:
+        return True, "nada para remover."
+    return run_cmd(["pkexec", "apt-get", "remove", "--purge", "-y", *remove])
+
+
+# --- snaps desativados ---------------------------------------------------------
+def _old_snaps():
+    ok, out = run_cmd(["snap", "list", "--all"])
+    rows = []
+    if not ok:
+        return rows
+    for line in out.splitlines()[1:]:
+        c = line.split()
+        if len(c) >= 6 and "disabled" in c[-1] and re.fullmatch(r"[a-z0-9-]+", c[0]) \
+                and c[2].isdigit():
+            rows.append((c[0], c[2]))
+    return rows
+
+
+def _snaps_size():
+    total = 0
+    for name, rev in _old_snaps():
+        try:
+            total += os.stat(f"/var/lib/snapd/snaps/{name}_{rev}.snap").st_size
+        except OSError:
+            pass
+    return total
+
+
+def _snaps_affected():
+    return [f"{n} (revisão {r})" for n, r in _old_snaps()]
+
+
+def _snaps_run():
+    rows = _old_snaps()
+    if not rows:
+        return True, "nada para remover."
+    script = "rc=0; " + "; ".join(f"snap remove {n} --revision={r} || rc=1" for n, r in rows) + "; exit $rc"
+    return run_cmd(["pkexec", "sh", "-c", script])
+
+
+# --- pacotes órfãos ------------------------------------------------------------
+def _orphans():
+    ok, out = run_cmd(["apt-get", "-s", "autoremove"])
+    return re.findall(r"^Remv (\S+)", out, re.M) if ok else []
+
+
+def _orphans_affected():
+    return _orphans()
+
+
 def make_items():
     items = [
         Item("Miniaturas", "Imagens de prévia geradas pelo gerenciador de arquivos.",
@@ -82,6 +188,15 @@ def make_items():
              size_fn=_journal_size,
              run_fn=lambda: run_cmd(["pkexec", "journalctl", "--vacuum-time=7d"]),
              affected=lambda: ["Entradas do journal mais antigas que 7 dias"]),
+        Item("Kernels antigos", "Versões antigas do Linux. Mantém a atual e a mais recente. Pede autorização.",
+             size_fn=_kernels_size, run_fn=_kernels_run, affected=_kernels_affected,
+             skip_if_empty=True),
+        Item("Versões antigas de snaps", "Revisões desativadas que o snap guarda após atualizar. Pede autorização.",
+             size_fn=_snaps_size, run_fn=_snaps_run, affected=_snaps_affected, skip_if_empty=True),
+        Item("Pacotes órfãos (apt)", "Dependências que nenhum app usa mais (apt autoremove). Pede autorização.",
+             size_fn=lambda: None,
+             run_fn=lambda: run_cmd(["pkexec", "apt-get", "autoremove", "--purge", "-y"]),
+             affected=_orphans_affected, skip_if_empty=True),
         Item("Runtimes Flatpak sem uso", "Runtimes que nenhum app instalado usa mais.",
              size_fn=lambda: None, run_fn=_flatpak_run, affected=_flatpak_unused),
     ]
@@ -128,6 +243,10 @@ class CleanupPage(Adw.PreferencesPage):
 
         def done(res, err):
             lines = list(res or [])
+            if it.skip_if_empty and not err and not lines:
+                toast(self, f"{it.title}: nada para limpar.")
+                btn.set_sensitive(True)
+                return
             if err or not lines:
                 lines = lines or ["(nada a listar)"]
             size = label.get_label()
