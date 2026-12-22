@@ -1,0 +1,1 @@
+"""NexoPlus para Windows."""

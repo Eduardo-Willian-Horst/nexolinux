@@ -15,7 +15,7 @@ OLD_ICON="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor/scalable/apps/$APP.
 if [[ "${1:-}" == "--remover" ]]; then
   rm -rf "$DEST" "$BIN" "$DESKTOP" "$ICON_DIR/$APP.png" "$OLD_ICON"
   update-desktop-database "$(dirname "$DESKTOP")" 2>/dev/null || true
-  echo "NexoLinux removido."
+  echo "NexoPlus removido."
   exit 0
 fi
 
@@ -56,7 +56,7 @@ chmod +x "$BIN"
 cat > "$DESKTOP" <<ENTRY
 [Desktop Entry]
 Type=Application
-Name=NexoLinux
+Name=NexoPlus
 Comment=Configurações gerais, desinstalador de apps e limpeza
 Exec=$BIN
 Icon=$DEST/$APP.png
@@ -69,5 +69,5 @@ ENTRY
 update-desktop-database "$(dirname "$DESKTOP")" 2>/dev/null || true
 touch "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor" 2>/dev/null || true
 
-echo "NexoLinux instalado. Abra pelo menu de aplicativos ou rode: $APP"
+echo "NexoPlus instalado. Abra pelo menu de aplicativos ou rode: $APP"
 case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) echo "Obs.: adicione ~/.local/bin ao PATH para usar o comando '$APP' no terminal." ;; esac

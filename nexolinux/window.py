@@ -32,7 +32,7 @@ SECTIONS = [
 
 class MainWindow(Adw.ApplicationWindow):
     def __init__(self, app):
-        super().__init__(application=app, title="NexoLinux", default_width=1000, default_height=680)
+        super().__init__(application=app, title="NexoPlus", default_width=1000, default_height=680)
         self.pages = {}
 
         self.stack = Gtk.Stack(transition_type=Gtk.StackTransitionType.CROSSFADE)
@@ -51,10 +51,10 @@ class MainWindow(Adw.ApplicationWindow):
             self.sidebar_list.append(row)
         self.sidebar_list.connect("row-selected", self._on_selected)
 
-        side_header = Adw.HeaderBar(title_widget=Adw.WindowTitle(title="NexoLinux", subtitle=""))
+        side_header = Adw.HeaderBar(title_widget=Adw.WindowTitle(title="NexoPlus", subtitle=""))
         side_view = Adw.ToolbarView(content=Gtk.ScrolledWindow(child=self.sidebar_list))
         side_view.add_top_bar(side_header)
-        sidebar = Adw.NavigationPage(title="NexoLinux", child=side_view)
+        sidebar = Adw.NavigationPage(title="NexoPlus", child=side_view)
 
         self.content_page = Adw.NavigationPage(title="Aplicativos")
         content_view = Adw.ToolbarView(content=self.overlay)
